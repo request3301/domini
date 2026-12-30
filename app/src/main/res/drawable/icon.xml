@@ -1,4 +1,7 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="32" android:viewportHeight="32">
-    <path android:fillColor="#125A4B" android:pathData="M0,0H32V32H0Z"/><group android:translateX="4" android:translateY="4">
-    <path android:strokeColor="#ffffff" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6,20 V4 M6,15 C6,9 18,15 18,5 M14,8 L18,4 L21,8"/>
-</group></vector>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1800" android:viewportHeight="1800">
+    <group android:translateX="273" android:translateY="293">
+        <path android:fillColor="#FFCD16" android:pathData="@string/domini_path"/>
+    </group>
+</vector>

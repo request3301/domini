@@ -1,4 +1,5 @@
-# Domini for Android
+<p align="center"><img src="assets/domini.svg" alt="" width="128" height="128"></p>
+<h1 align="center">Domini for Android</h1>
 
 Route selected domains through NordVPN. Everything else connects directly. Toggle routing from the app or the Android Quick Settings panel.
 
