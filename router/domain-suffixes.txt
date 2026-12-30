@@ -1,0 +1,34 @@
+# One suffix per line. Matches the domain itself and all its subdomains.
+# https://help.openai.com/en/articles/9247338
+# https://github.com/v2fly/domain-list-community/blob/master/data/openai
+
+# OpenAI, ChatGPT, Codex, API, Sora and first-party assets
+openai.com
+openai.org
+openai.fm
+openaifoundation.org
+openaimerge.com
+chatgpt.com
+chat.com
+chatgpt.site
+searchgpt.com
+sora.com
+crixet.com
+oaistatic.com
+oaistatsig.com
+oaiusercontent.com
+
+# Dedicated infrastructure on shared services
+openai.com.cdn.cloudflare.net
+openaiapi-site.azureedge.net
+openaiassets.blob.core.windows.net
+openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net
+openaicom.imgix.net
+openaicomproductionae4b.blob.core.windows.net
+production-openaicom-storage.azureedge.net
+chatgpt.livekit.cloud
+openai.qualtrics.com
+o207216.ingest.sentry.io
+o207216.ingest.us.sentry.io
+o33249.ingest.sentry.io
+o33249.ingest.us.sentry.io

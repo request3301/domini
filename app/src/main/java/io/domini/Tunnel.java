@@ -21,14 +21,28 @@ public class Tunnel extends VpnService {
   volatile boolean stopped;
 
   static boolean configured(Context c) {
-    return Nord.prefs(c).contains("key")
-        && !Nord.prefs(c).getStringSet("domains", Collections.emptySet()).isEmpty();
+    return Nord.prefs(c).contains("key");
   }
 
   static void toggle(Context c) {
     Intent i = new Intent(c, Tunnel.class);
-    if (active != null) active.finishTunnel("Disconnected");
-    else c.startForegroundService(i);
+    if (active != null) {
+      active.finishTunnel("Disconnected");
+    } else if (running) {
+      // A second tap can arrive before Android delivers onStartCommand.
+      running = false;
+      c.stopService(i);
+      update("Disconnected");
+    } else {
+      try {
+        c.startForegroundService(i);
+      } catch (IllegalStateException | SecurityException e) {
+        update("Open Domini to connect");
+        return;
+      }
+      running = true;
+      update("Connecting…");
+    }
   }
 
   static PendingIntent home(Context c) {
@@ -51,10 +65,8 @@ public class Tunnel extends VpnService {
   }
 
   public int onStartCommand(Intent intent, int flags, int id) {
-    if (running) return START_NOT_STICKY;
+    if (!running || active != null || stopped) return START_NOT_STICKY;
     active = this;
-    running = true;
-    update("Connecting…");
     getSystemService(NotificationManager.class)
         .createNotificationChannel(
             new NotificationChannel("routing", "Routing", NotificationManager.IMPORTANCE_LOW));
@@ -158,7 +170,7 @@ public class Tunnel extends VpnService {
   }
 
   public void onDestroy() {
-    if (!stopped) {
+    if (active == this) {
       cleanup();
       update("Disconnected");
     }

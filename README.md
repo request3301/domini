@@ -9,25 +9,29 @@ Requires Android 10 or later, a 64-bit ARM device, and a NordVPN subscription. T
 
 ## Get started
 
-1. Install the APK and add a domain such as `example.org`. The rule includes all subdomains.
-2. Keep **Automatic** or choose a server country.
-3. Tap **Link** and open **Nord Account**. Under NordVPN → Advanced settings, generate a temporary access token. Copy it, return to Domini and tap **Paste and connect**.
-4. Approve the Android VPN prompt. Starting Domini replaces any other VPN in the same Android profile.
-5. On Android 13 or later, tap **Quick tile** to add the switch. On older versions, edit Quick Settings manually.
+**Upgrading from v0.1.0?** The built-in OpenAI list replaces custom rules. Previously added domains outside this list will connect directly.
 
-Disconnect before editing rules or changing countries. Unlink removes the saved credential from this device. Manage tokens separately in Nord Account.
+1. Choose **NordVPN** and tap **Open Nord Account**.
+2. Select NordVPN → Advanced settings → Get access token. Verify your email, generate a temporary token and copy it.
+3. Return to Domini, tap **Paste**, then **Connect**. Approve Android’s VPN request. This replaces any other VPN in the same Android profile.
+4. Use the power button to disconnect and reconnect. To pick a country, disconnect and tap **Location**.
+5. Scroll down and tap **Quick Settings tile** to add the switch. Once linked and approved, tap the tile to connect, cancel a connection in progress, or disconnect without opening Domini.
+
+Tapping **Provider** lets you unlink NordVPN and remove the saved key from this device. Manage tokens separately in Nord Account.
 
 ## What goes through the tunnel
 
+The [built-in list](router/domain-suffixes.txt) covers ChatGPT and other OpenAI services. Each entry matches the domain itself and all its subdomains.
+
 Domini assigns local placeholder addresses to listed names. It routes TCP and UDP connections to those addresses over WireGuard. Other destination addresses bypass the router. System DNS requests are handled by Domini and upstream lookups go to NordVPN through the tunnel, including lookups for unlisted sites.
 
-**This is selective routing with no kill switch.** Apps using private resolvers, cached IPs or existing connections can bypass domain rules. For predictable results, disable custom encrypted DNS in Android and the browser, then reopen the app you want to route. Add any additional domains used by the site. IPv6-only destinations are unsupported through the tunnel. If the VPN stops, ordinary network routing resumes.
+**This is selective routing with no kill switch.** Apps using private resolvers, cached IPs or existing connections can bypass domain rules. For predictable results, disable custom encrypted DNS in Android and the browser, then reopen the app you want to route. IPv6-only destinations are unsupported through the tunnel. If the VPN stops, ordinary network routing resumes.
 
 ## Credentials and updates
 
 The app sends the access token directly to NordVPN and retains only the NordLynx private key, encrypted with an Android Keystore key. It uses an unofficial credentials endpoint that may change. The token can remain on the system clipboard until cleared. There is no Domini server or analytics service.
 
-Android schedules a daily check for GitHub releases. Domini checks the package name, signing certificate and version before installing an update. Installation waits until routing is off. When required, tap **Install update** and grant Android permission to install apps from Domini. Some devices also require confirmation for each update.
+Android schedules a daily check for GitHub releases. Scroll down to turn off **Automatic updates** or tap **Check for updates** at any time. Domini checks the package name, signing certificate and version before installing an update. Installation waits until routing is off. When required, tap **Install update** and grant Android permission to install apps from Domini. Some devices also require confirmation for each update.
 
 Release signing certificate SHA-256
 

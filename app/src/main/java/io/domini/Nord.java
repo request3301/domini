@@ -67,6 +67,8 @@ final class Nord {
     aes.init(Cipher.ENCRYPT_MODE, secret());
     if (!prefs(c)
         .edit()
+        .remove("guide")
+        .putBoolean("connectAfterLink", true)
         .putString("iv", encode(aes.getIV()))
         .putString("key", encode(aes.doFinal(data)))
         .commit()) throw new IOException();
@@ -102,10 +104,7 @@ final class Nord {
               .put("Private", key)
               .put("Public", m.getString("value"))
               .put("Server", s.getString("station"))
-              .put("Name", s.getString("name"))
-              .put(
-                  "Domains",
-                  new JSONArray(p.getStringSet("domains", java.util.Collections.emptySet())));
+              .put("Name", s.getString("name"));
       }
     }
     throw new IOException();

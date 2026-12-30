@@ -65,3 +65,41 @@ func TestHalfClose(t *testing.T) {
 		t.Fatal(string(b), e)
 	}
 }
+
+func TestOpenAIRoutes(t *testing.T) {
+	r := newRouter(domainSuffixes(), nil)
+	for _, host := range []string{
+		"openai.com",
+		"api.openai.com",
+		"auth.openai.com",
+		"platform.openai.com",
+		"chatgpt.com",
+		"ws.chatgpt.com",
+		"cdn.oaistatic.com",
+		"files.oaiusercontent.com",
+		"cdn.openaimerge.com",
+		"sora.com",
+		"deep.test.auth.openai.com",
+		"o33249.ingest.sentry.io",
+	} {
+		if !r.selected(host) {
+			t.Errorf("missing route for %s", host)
+		}
+	}
+	for _, host := range []string{
+		"notopenai.com",
+		"openai.com.example.net",
+		"chatgpt.com.example.org",
+		"stripe.com",
+		"challenges.cloudflare.com",
+		"other.livekit.cloud",
+		"other.ingest.sentry.io",
+		"other.webpubsub.azure.com",
+		"chatgpt-async-webps-prod-fake.other.webpubsub.azure.com",
+		"unrelated.blob.core.windows.net",
+	} {
+		if r.selected(host) {
+			t.Errorf("unexpected route for %s", host)
+		}
+	}
+}

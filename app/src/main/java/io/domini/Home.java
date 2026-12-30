@@ -2,31 +2,40 @@ package io.domini;
 
 import android.app.*;
 import android.content.*;
+import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.*;
 import android.net.*;
 import android.os.*;
 import android.text.InputType;
 import android.view.*;
+import android.view.inputmethod.*;
 import android.widget.*;
-import java.net.IDN;
 import java.util.*;
 import org.json.*;
 
 public class Home extends Activity {
-  static final int ink = 0xff173932,
-      muted = 0xff526860,
-      green = 0xff116750,
-      bg = 0xfff3f6f1,
-      mint = 0xffd6f1df;
+  static final int gold = 0xffffcd16,
+      bg = 0xff0b0d0e,
+      white = 0xfff6f6f5,
+      muted = 0xffa5aaaf,
+      panel = 0xff1a1d1f,
+      line = 0xff303336;
   final Runnable refresh = this::render;
-  LinearLayout body;
-  SharedPreferences prefs;
-  static volatile boolean linking;
-  boolean waitingForLink;
+  private ScrollView scroll;
+  private LinearLayout body;
+  private SharedPreferences prefs;
+  private static boolean linking;
+  private static String linkError;
+  private EditText token;
+  private String page = "";
 
-  int dp(int n) {
-    return Math.round(n * getResources().getDisplayMetrics().density);
+  private boolean linked() {
+    return prefs.contains("key");
+  }
+
+  int dp(int size) {
+    return Math.round(size * getResources().getDisplayMetrics().density);
   }
 
   GradientDrawable fill(int color, int radius) {
@@ -36,16 +45,19 @@ public class Home extends Activity {
     return g;
   }
 
-  LinearLayout group(LinearLayout parent, int orientation, int gap) {
-    LinearLayout l = new LinearLayout(this);
-    l.setOrientation(orientation);
-    l.setGravity(Gravity.CENTER_VERTICAL);
-    if (parent != null) {
-      LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-      params.topMargin = dp(gap);
-      parent.addView(l, params);
-    }
-    return l;
+  void clickable(View v, int color, int radius, Runnable run) {
+    v.setBackground(
+        new RippleDrawable(ColorStateList.valueOf(0x337F8387), fill(color, radius), null));
+    v.setOnClickListener(x -> run.run());
+  }
+
+  LinearLayout row(LinearLayout parent, int top) {
+    LinearLayout r = new LinearLayout(this);
+    r.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+    params.topMargin = dp(top);
+    parent.addView(r, params);
+    return r;
   }
 
   TextView label(LinearLayout parent, String text, int size, int color, boolean bold) {
@@ -55,19 +67,8 @@ public class Home extends Activity {
     v.setTextSize(size);
     v.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
     v.setGravity(Gravity.CENTER_VERTICAL);
+    v.setLineSpacing(dp(2), 1);
     parent.addView(v);
-    return v;
-  }
-
-  TextView action(LinearLayout p, String text, Runnable run) {
-    TextView v = label(p, text, 15, green, true);
-    v.setGravity(Gravity.CENTER);
-    v.setMinHeight(dp(48));
-    v.setPadding(dp(14), 0, dp(14), 0);
-    v.setBackground(
-        new RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x22116750), fill(mint, 24), null));
-    v.setOnClickListener(x -> run.run());
     return v;
   }
 
@@ -75,27 +76,64 @@ public class Home extends Activity {
     v.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
   }
 
+  void space(int height) {
+    body.addView(new Space(this), 1, dp(height));
+  }
+
+  void flex() {
+    body.addView(new Space(this), new LinearLayout.LayoutParams(1, 0, 1));
+  }
+
+  ImageView icon(LinearLayout parent, int res, int size, int color) {
+    ImageView v = new ImageView(this);
+    v.setImageResource(res);
+    if (color != 0) v.setColorFilter(color);
+    parent.addView(v, dp(size), dp(size));
+    return v;
+  }
+
+  void tool(LinearLayout parent, int res, String name, Runnable run) {
+    ImageView v = icon(parent, res, 48, white);
+    v.setPadding(dp(12), dp(12), dp(12), dp(12));
+    v.setContentDescription(name);
+    clickable(v, Color.TRANSPARENT, 24, run);
+  }
+
+  void heading(String text) {
+    TextView title = label(body, text, 32, white, true);
+    title.setLetterSpacing(-0.035f);
+    title.setAccessibilityHeading(true);
+  }
+
   void note(String text) {
-    TextView v = label(body, text, 14, muted, false);
-    v.setPadding(0, dp(10), 0, 0);
-    v.setLineSpacing(0, 1.12f);
+    space(8);
+    label(body, text, 15, muted, false);
+  }
+
+  TextView button(String title, boolean primary, Runnable run) {
+    TextView v = label(body, title, 16, primary ? bg : white, true);
+    v.setGravity(Gravity.CENTER);
+    v.setMinHeight(dp(56));
+    v.setPadding(dp(14), dp(6), dp(14), dp(6));
+    clickable(v, primary ? gold : panel, 16, run);
+    return v;
+  }
+
+  void toast(String message) {
+    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
   }
 
   protected void onCreate(Bundle b) {
     super.onCreate(b);
-    getWindow()
-        .getDecorView()
-        .setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-    getWindow().setStatusBarColor(bg);
-    getWindow().setNavigationBarColor(bg);
     prefs = Nord.prefs(this);
     Updates.schedule(this);
-    ScrollView scroll = new ScrollView(this);
-    scroll.setBackgroundColor(bg);
+    scroll = new ScrollView(this);
     scroll.setFitsSystemWindows(true);
-    body = group(null, 1, 0);
-    body.setPadding(dp(22), dp(22), dp(22), dp(40));
+    scroll.setFillViewport(true);
+    body = new LinearLayout(this);
+    body.setOrientation(LinearLayout.VERTICAL);
+    int inset = Math.max(dp(24), (getResources().getDisplayMetrics().widthPixels - dp(440)) / 2);
+    body.setPadding(inset, dp(16), inset, dp(28));
     scroll.addView(body);
     setContentView(scroll);
   }
@@ -105,7 +143,10 @@ public class Home extends Activity {
     Tunnel.listeners.add(refresh);
     Updates.home = new java.lang.ref.WeakReference<>(this);
     render();
-    Updates.offer(this);
+    if (linked() && prefs.getBoolean("connectAfterLink", false)) {
+      prefs.edit().remove("connectAfterLink").apply();
+      if (!Tunnel.running) toggle();
+    } else Updates.offer(this);
   }
 
   protected void onPause() {
@@ -114,116 +155,418 @@ public class Home extends Activity {
     super.onPause();
   }
 
-  Set<String> domains() {
-    return new TreeSet<>(prefs.getStringSet("domains", Collections.emptySet()));
+  @Override
+  public void onBackPressed() {
+    if (!linked() && prefs.getBoolean("guide", false) && !linking) {
+      prefs.edit().remove("guide").apply();
+      linkError = null;
+      render();
+    } else super.onBackPressed();
   }
 
   void render() {
+    String next = linked() ? "main" : prefs.getBoolean("guide", false) ? "guide" : "provider";
+    if (next.equals("guide") && page.equals(next) && token != null && !linking && linkError == null)
+      return;
+    if (!next.equals(page)) scroll.scrollTo(0, 0);
+    page = next;
     body.removeAllViews();
-    boolean active = Tunnel.running, linked = prefs.contains("key");
-    LinearLayout header = group(body, 0, 0);
-    grow(label(header, "Domini", 29, ink, true));
-    if (Build.VERSION.SDK_INT >= 33)
-      action(
-          header,
-          "＋  Quick tile",
-          () ->
-              getSystemService(StatusBarManager.class)
-                  .requestAddTileService(
-                      new ComponentName(this, SwitchTile.class),
-                      "Domini",
-                      Icon.createWithResource(this, R.drawable.route),
-                      getMainExecutor(),
-                      result -> {}));
-    else note("Add Domini from Edit in Quick Settings.");
-    LinearLayout panel = group(body, 1, 24);
-    panel.setGravity(Gravity.CENTER);
-    panel.setPadding(dp(16), dp(24), dp(16), dp(24));
-    panel.setBackground(fill(ink, 28));
+    token = null;
+    if (page.equals("guide")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    switch (page) {
+      case "provider":
+        providers();
+        break;
+      case "guide":
+        guide();
+        break;
+      default:
+        dashboard();
+    }
+  }
+
+  void progress(boolean second) {
+    LinearLayout r = row(body, 0);
+    r.setMinimumHeight(dp(48));
+    if (second) tool(r, R.drawable.back, "Back", this::onBackPressed);
+    grow(newSpacer(r));
+    for (int i = 1; i <= 2; i++) {
+      View bar = new View(this);
+      bar.setBackground(fill(i == 1 || second ? gold : line, 2));
+      r.addView(bar, dp(28), dp(4));
+      if (i == 1) r.addView(new Space(this), dp(5), 1);
+    }
+  }
+
+  Space newSpacer(LinearLayout parent) {
+    Space s = new Space(this);
+    parent.addView(s);
+    return s;
+  }
+
+  void providers() {
+    progress(false);
+    flex();
+    ImageView globe = new ImageView(this);
+    globe.setImageResource(R.drawable.network);
+    body.addView(globe, -1, dp(214));
+    space(40);
+    heading("Choose a provider");
+    note("Use your VPN subscription for ChatGPT and other OpenAI services.");
+    space(28);
+    LinearLayout item = row(body, 0);
+    item.setPadding(dp(18), dp(20), dp(18), dp(20));
+    icon(item, R.drawable.nord, 40, 0);
+    TextView name = label(item, "NordVPN", 19, white, true);
+    name.setPadding(dp(14), 0, 0, 0);
+    grow(name);
+    icon(item, R.drawable.next, 24, gold);
+    clickable(
+        item,
+        panel,
+        20,
+        () -> {
+          prefs.edit().putBoolean("guide", true).apply();
+          render();
+        });
+    flex();
+    space(12);
+  }
+
+  void step(String number, String text) {
+    LinearLayout r = row(body, 18);
+    TextView badge = label(r, number, 14, gold, true);
+    badge.setGravity(Gravity.CENTER);
+    badge.setBackground(fill(0xff302a12, 16));
+    badge.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+    TextView detail = label(r, text, 15, white, false);
+    detail.setPadding(dp(14), 0, 0, 0);
+    grow(detail);
+  }
+
+  void guide() {
+    progress(true);
+    space(20);
+    heading("Link NordVPN");
+    step("1", "Sign in to Nord Account and select NordVPN.");
+    step("2", "Under Advanced settings, choose Get access token and verify your email.");
+    step("3", "Generate a temporary token, copy it and return here.");
+    space(20);
+    TextView open =
+        button(
+            "Open Nord Account",
+            false,
+            () -> {
+              try {
+                startActivity(
+                    new Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://my.nordaccount.com/dashboard/nordvpn")));
+              } catch (ActivityNotFoundException e) {
+                toast("Open my.nordaccount.com in a browser.");
+              }
+            });
+    open.setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.external, 0);
+    open.setPadding(dp(40), 0, dp(16), 0);
+    space(28);
+    label(body, "Access token", 14, white, true);
+    LinearLayout input = row(body, 8);
+    input.setBackground(fill(panel, 14));
+    input.setMinimumHeight(dp(56));
+    token = new EditText(this);
+    token.setHint("Paste your token");
+    token.setHintTextColor(muted);
+    token.setSingleLine();
+    token.setTextSize(16);
+    token.setTextColor(white);
+    token.setBackground(null);
+    token.setPadding(dp(16), dp(12), 0, dp(12));
+    token.setSaveEnabled(false);
+    token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+    token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    token.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+    token.setOnEditorActionListener(
+        (v, id, event) -> {
+          if (id != EditorInfo.IME_ACTION_DONE) return false;
+          link();
+          return true;
+        });
+    input.addView(token);
+    grow(token);
+    TextView paste = label(input, "Paste", 15, gold, true);
+    paste.setPadding(dp(16), 0, dp(16), 0);
+    paste.setMinHeight(dp(48));
+    clickable(
+        paste,
+        Color.TRANSPARENT,
+        12,
+        () -> {
+          ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+          if (clip == null || clip.getItemCount() == 0 || clip.getItemAt(0).getText() == null) {
+            toast("Copy your token from Nord Account first.");
+            return;
+          }
+          token.setText(clip.getItemAt(0).getText().toString().trim());
+          token.setSelection(token.length());
+        });
+    if (linkError != null) {
+      space(8);
+      label(body, linkError, 14, 0xffff988b, false);
+    }
+    LinearLayout privacy = row(body, 12);
+    icon(privacy, R.drawable.lock, 16, muted);
+    TextView explanation =
+        label(
+            privacy,
+            "Only NordVPN receives your token. This unofficial integration saves an encrypted VPN"
+                + " key on your device.",
+            13,
+            muted,
+            false);
+    explanation.setPadding(dp(10), 0, 0, 0);
+    grow(explanation);
+    flex();
+    space(24);
+    TextView submit = button(linking ? "Linking…" : "Connect", true, this::link);
+    if (linking) {
+      submit.setEnabled(false);
+      token.setEnabled(false);
+      paste.setEnabled(false);
+      open.setEnabled(false);
+    }
+  }
+
+  void link() {
+    if (linking || token == null) return;
+    String value = token.getText().toString().trim();
+    if (!value.matches("[A-Fa-f0-9]{64}")) {
+      token.setError("Enter the 64-character access token from Nord Account.");
+      token.requestFocus();
+      return;
+    }
+    getSystemService(InputMethodManager.class).hideSoftInputFromWindow(token.getWindowToken(), 0);
+    token.setText("");
+    linkError = null;
+    linking = true;
+    render();
+    Context app = getApplicationContext();
+    new Thread(
+            () -> {
+              String error = null;
+              try {
+                Nord.link(app, value);
+              } catch (java.io.FileNotFoundException e) {
+                error = "Check your token or generate a new one in Nord Account.";
+              } catch (Exception e) {
+                error =
+                    "Couldn’t link NordVPN. Check your internet connection and token, then try"
+                        + " again.";
+              }
+              String result = error;
+              runOnUiThread(
+                  () -> {
+                    linking = false;
+                    linkError = result;
+                    Home current = Updates.home.get();
+                    if (current == null) return;
+                    current.render();
+                    if (result == null && !Tunnel.running) {
+                      current.prefs.edit().remove("connectAfterLink").apply();
+                      current.toggle();
+                    }
+                  });
+            })
+        .start();
+  }
+
+  void dashboard() {
+    space(72);
+    boolean active = Tunnel.running, connected = Tunnel.connected;
+    LinearLayout center = row(body, 0);
+    center.setOrientation(LinearLayout.VERTICAL);
+    center.setGravity(Gravity.CENTER);
+    FrameLayout halo = new FrameLayout(this);
+    GradientDrawable ring = fill(connected ? 0xff241f0f : 0xff111315, 104);
+    ring.setStroke(dp(1), connected ? 0xff58491a : line);
+    halo.setBackground(ring);
+    center.addView(halo, dp(196), dp(196));
     ImageButton power = new ImageButton(this);
     power.setImageResource(R.drawable.power);
-    power.setColorFilter(ink);
-    power.setBackground(
-        new RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x33000000),
-            fill(active ? 0xff91e6b4 : mint, 50),
-            null));
-    power.setOnClickListener(v -> toggle());
-    String command = active ? (Tunnel.connected ? "Disconnect" : "Cancel") : "Connect";
-    power.setContentDescription(command);
-    panel.addView(power, dp(88), dp(88));
-    TextView title = label(panel, command, 23, Color.WHITE, true);
-    title.setGravity(Gravity.CENTER);
-    title.setPadding(0, dp(12), 0, dp(4));
-    title.setOnClickListener(v -> toggle());
-    TextView sub = label(panel, Tunnel.status, 14, mint, false);
-    sub.setGravity(Gravity.CENTER);
-    LinearLayout provider = group(body, 0, 20);
-    provider.setBackground(fill(Color.WHITE, 20));
-    provider.setPadding(dp(16), dp(14), dp(12), dp(14));
-    LinearLayout details = group(provider, 1, 0);
-    grow(details);
-    label(details, "NordVPN", 18, ink, true);
-    label(details, linked ? "NordLynx" : "Link your account", 14, muted, false);
-    if (!active && !linking)
-      action(
-          provider,
-          linked ? "Unlink" : "Link",
-          () -> {
-            if (!linked) link();
-            else
-              new AlertDialog.Builder(this)
-                  .setTitle("Unlink NordVPN?")
-                  .setMessage("Remove the saved key from this device? Your domains will stay.")
-                  .setNegativeButton("Cancel", null)
-                  .setPositiveButton(
-                      "Unlink",
-                      (d, w) -> {
-                        prefs.edit().remove("key").remove("iv").apply();
-                        render();
-                      })
-                  .show();
-          });
-    if (linking) label(provider, "Linking…", 14, green, false);
-    LinearLayout location = group(body, 0, 10);
-    location.setBackground(fill(Color.WHITE, 18));
-    location.setPadding(dp(16), dp(8), dp(12), dp(8));
-    grow(label(location, "Country", 16, ink, true));
-    String country = prefs.getString("location", "Automatic");
-    TextView selection =
-        active
-            ? label(location, country, 15, muted, false)
-            : action(location, country + "  ⌄", this::chooseCountry);
-    selection.setMaxWidth(getResources().getDisplayMetrics().widthPixels / 2);
+    power.setColorFilter(connected ? bg : gold);
+    power.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    power.setPadding(dp(42), dp(42), dp(42), dp(42));
+    clickable(power, connected ? gold : 0xff232629, 84, this::toggle);
+    power.setContentDescription(active ? (connected ? "Disconnect" : "Cancel") : "Connect");
+    halo.addView(power, new FrameLayout.LayoutParams(dp(154), dp(154), Gravity.CENTER));
+    String state = connected ? "Connected" : active ? "Connecting…" : "Disconnected";
+    TextView status = label(center, state, 30, white, true);
+    status.setGravity(Gravity.CENTER);
+    status.setPadding(0, dp(28), 0, 0);
+    status.setLetterSpacing(-0.035f);
+    status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    String subtitle =
+        connected
+            ? Tunnel.status.replace("Connected · ", "")
+            : active
+                ? "Tap to cancel"
+                : Tunnel.status.equals("Disconnected") ? "Tap to connect" : Tunnel.status;
 
-    LinearLayout row = group(body, 0, 24);
-    grow(label(row, "VPN domains", 20, ink, true));
-    if (!active) action(row, "＋  Add", this::add);
-    note("Listed domains and their subdomains use NordVPN. Other connections go direct.");
-    if (active) note("Disconnect to edit domains.");
-    for (String host : domains()) {
-      LinearLayout item = group(body, 0, 10);
-      item.setBackground(fill(Color.WHITE, 16));
-      item.setPadding(dp(14), dp(6), dp(8), dp(6));
-      TextView name = label(item, host, 16, ink, true);
-      name.setMinHeight(dp(42));
-      grow(name);
-      if (!active)
-        action(
-                item,
-                "×",
-                () -> {
-                  Set<String> set = domains();
-                  set.remove(host);
-                  save(set);
-                })
-            .setContentDescription("Remove " + host);
+    TextView detail = label(center, subtitle, 16, muted, false);
+    detail.setPadding(0, dp(6), 0, 0);
+    detail.setGravity(Gravity.CENTER);
+    space(72);
+    setting(R.drawable.nord, "Provider", "NordVPN", this::changeProvider);
+    divide();
+    setting(
+        R.drawable.globe,
+        "Location",
+        prefs.getString("location", "Automatic"),
+        active ? () -> toast("Disconnect to change location.") : this::chooseCountry);
+    space(32);
+    preferences();
+  }
+
+  void divide() {
+    View bar = new View(this);
+    bar.setBackgroundColor(line);
+    body.addView(bar, -1, dp(1));
+  }
+
+  LinearLayout setting(int image, String name, String value, Runnable run) {
+    LinearLayout item = row(body, 0);
+    item.setMinimumHeight(dp(68));
+    item.setPadding(0, dp(6), 0, dp(6));
+    if (image != 0) icon(item, image, 24, image == R.drawable.nord ? 0 : muted);
+    TextView title = label(item, name, 16, white, true);
+    if (image != 0) title.setPadding(dp(12), 0, 0, 0);
+    grow(title);
+    if (value != null) {
+      TextView right = label(item, value, 15, muted, false);
+      right.setMaxWidth(getResources().getDisplayMetrics().widthPixels / 2);
+      right.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     }
-    note(
-        "System DNS goes through NordVPN. Private DNS, browser DNS and cached addresses can bypass"
-            + " rules.");
-    if (!active && Updates.available(this))
-      action(body, "Install update", () -> Updates.request(this));
+    if (run != null) {
+      icon(item, R.drawable.chevron, 20, muted);
+      clickable(item, Color.TRANSPARENT, 12, run);
+    }
+    return item;
+  }
+
+  void preferences() {
+    setting(0, "Quick Settings tile", null, this::addTile);
+    divide();
+    LinearLayout item = setting(0, "Automatic updates", null, null);
+    Switch auto = new Switch(this);
+    auto.setChecked(Updates.enabled(this));
+    auto.setContentDescription("Automatic updates");
+    auto.setOnCheckedChangeListener((v, on) -> Updates.setEnabled(this, on));
+    item.addView(auto);
+    item.setOnClickListener(v -> auto.toggle());
+    divide();
+    setting(
+        0,
+        Updates.checking ? "Checking for updates…" : "Check for updates",
+        null,
+        Updates.checking ? null : () -> Updates.checkNow(this));
+    if (Updates.available(this)) {
+      if (Tunnel.running) note("Update ready. Disconnect to install.");
+      else button("Install update", true, () -> Updates.request(this));
+    }
+    divide();
+    String version = "";
+    try {
+      version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+    } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+    }
+    setting(
+        0,
+        "About",
+        version,
+        () ->
+            new AlertDialog.Builder(this)
+                .setTitle("About Domini")
+                .setMessage(
+                    "OpenAI services and their subdomains use the VPN. Other connections go direct."
+                        + " System DNS uses NordVPN. Private DNS, browser DNS and cached addresses"
+                        + " can bypass routing.\n\n"
+                        + "Domini is an independent client and uses an unofficial NordVPN"
+                        + " integration.")
+                .setPositiveButton("OK", null)
+                .show());
+  }
+
+  void changeProvider() {
+    if (Tunnel.running) {
+      toast("Disconnect before changing providers.");
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setTitle("Unlink NordVPN?")
+        .setMessage(
+            "This removes your saved VPN key. NordVPN is the only supported provider right now.")
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton(
+            "Unlink",
+            (d, w) -> {
+              if (Tunnel.running) return;
+              prefs
+                  .edit()
+                  .remove("key")
+                  .remove("iv")
+                  .remove("guide")
+                  .remove("location")
+                  .remove("country")
+                  .remove("connectAfterLink")
+                  .apply();
+              linkError = null;
+              Tunnel.update("Disconnected");
+            })
+        .show();
+  }
+
+  void addTile() {
+    if (Build.VERSION.SDK_INT >= 33) {
+      getSystemService(StatusBarManager.class)
+          .requestAddTileService(
+              new ComponentName(this, SwitchTile.class),
+              "Domini",
+              Icon.createWithResource(this, R.drawable.route),
+              getMainExecutor(),
+              result -> {
+                if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED)
+                  toast("Domini is already in Quick Settings.");
+                else if (result < 0) tileHelp();
+              });
+    } else tileHelp();
+  }
+
+  void tileHelp() {
+    new AlertDialog.Builder(this)
+        .setTitle("Add the Quick Settings tile")
+        .setMessage(
+            "Swipe down twice from the top of your screen. Tap Edit, then drag Domini into your"
+                + " active tiles.")
+        .setPositiveButton("OK", null)
+        .show();
+  }
+
+  void toggle() {
+    if (Tunnel.running) {
+      Tunnel.toggle(this);
+      return;
+    }
+
+    Intent i = VpnService.prepare(this);
+    if (i != null) startActivityForResult(i, 1);
+    else Tunnel.toggle(this);
+  }
+
+  protected void onActivityResult(int request, int result, Intent data) {
+    super.onActivityResult(request, result, data);
+    if (request == 1 && result == RESULT_OK && !Tunnel.running && Tunnel.configured(this))
+      Tunnel.toggle(this);
+    else if (request == 1) toast("Approve Android’s VPN request to connect.");
   }
 
   void chooseCountry() {
@@ -271,175 +614,5 @@ public class Home extends Activity {
                   });
             })
         .start();
-  }
-
-  void toggle() {
-    if (Tunnel.running) {
-      Tunnel.toggle(this);
-      return;
-    }
-    if (linking) return;
-    if (!prefs.contains("key")) {
-      link();
-      return;
-    }
-    if (domains().isEmpty()) {
-      waitingForLink = true;
-      add();
-      return;
-    }
-    Intent i = VpnService.prepare(this);
-    if (i != null) startActivityForResult(i, 1);
-    else Tunnel.toggle(this);
-  }
-
-  protected void onActivityResult(int request, int result, Intent data) {
-    super.onActivityResult(request, result, data);
-    if (request == 1 && result == RESULT_OK && !Tunnel.running && Tunnel.configured(this))
-      Tunnel.toggle(this);
-  }
-
-  void save(Set<String> set) {
-    prefs.edit().putStringSet("domains", set).apply();
-    render();
-  }
-
-  View wrap(View v) {
-    LinearLayout l = group(null, 1, 0);
-    l.setPadding(dp(22), dp(12), dp(22), 0);
-    l.addView(v, -1, -2);
-    return l;
-  }
-
-  EditText field(String hint, boolean secret) {
-    EditText v = new EditText(this);
-    v.setHint(hint);
-    v.setSingleLine();
-    v.setSaveEnabled(false);
-    v.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-    v.setInputType(
-        InputType.TYPE_CLASS_TEXT
-            | (secret
-                ? InputType.TYPE_TEXT_VARIATION_PASSWORD
-                : InputType.TYPE_TEXT_VARIATION_URI));
-    return v;
-  }
-
-  void add() {
-    EditText v = field("example.com", false);
-    AlertDialog dialog =
-        new AlertDialog.Builder(this)
-            .setTitle("Add a domain")
-            .setView(wrap(v))
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Add", null)
-            .show();
-    dialog.setOnCancelListener(d -> waitingForLink = false);
-    dialog
-        .getButton(-2)
-        .setOnClickListener(
-            x -> {
-              waitingForLink = false;
-              dialog.dismiss();
-            });
-    dialog
-        .getButton(-1)
-        .setOnClickListener(
-            x -> {
-              try {
-                String host =
-                    IDN.toASCII(
-                            v.getText()
-                                .toString()
-                                .trim()
-                                .replaceFirst("^\\*\\.", "")
-                                .replaceFirst("\\.$", ""),
-                            IDN.USE_STD3_ASCII_RULES)
-                        .toLowerCase(Locale.ROOT);
-                if (host.length() > 253 || !host.matches(".*\\.[a-z][a-z0-9-]+"))
-                  throw new IllegalArgumentException();
-                Set<String> set = domains();
-                if (Tunnel.running) {
-                  dialog.dismiss();
-                  return;
-                }
-                set.add(host);
-                save(set);
-                dialog.dismiss();
-                if (waitingForLink) {
-                  waitingForLink = false;
-                  toggle();
-                }
-              } catch (IllegalArgumentException ex) {
-                v.setError("Enter a domain without a path or protocol");
-              }
-            });
-  }
-
-  void link() {
-    EditText v = field("Access token", true);
-    AlertDialog dialog =
-        new AlertDialog.Builder(this)
-            .setTitle("Link NordVPN")
-            .setMessage(
-                "In Nord Account, open NordVPN → Advanced settings → Get access token. Domini sends"
-                    + " it only to NordVPN and saves just the encrypted NordLynx key. This uses an"
-                    + " unofficial integration.")
-            .setView(wrap(v))
-            .setNeutralButton("Nord Account", null)
-            .setPositiveButton("Paste and connect", null)
-            .show();
-    dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-    dialog
-        .getButton(-3)
-        .setOnClickListener(
-            x ->
-                startActivity(
-                    new Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("https://my.nordaccount.com/dashboard/nordvpn"))));
-    dialog
-        .getButton(-1)
-        .setOnClickListener(
-            x -> {
-              if (v.length() == 0) {
-                ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
-                if (clip != null && clip.getItemCount() > 0) v.setText(clip.getItemAt(0).getText());
-              }
-              String token = v.getText().toString().trim();
-              if (!token.matches("[A-Fa-f0-9]{64}")) {
-                v.setError("Paste your token");
-                return;
-              }
-              v.setText("");
-              dialog.dismiss();
-              linking = true;
-              render();
-              new Thread(
-                      () -> {
-                        try {
-                          Nord.link(this, token);
-                        } catch (Exception e) {
-                          runOnUiThread(
-                              () ->
-                                  Toast.makeText(
-                                          getApplicationContext(),
-                                          "Link failed. Check your token and network.",
-                                          Toast.LENGTH_LONG)
-                                      .show());
-                        } finally {
-                          runOnUiThread(
-                              () -> {
-                                linking = false;
-                                for (Runnable listener : new HashSet<>(Tunnel.listeners))
-                                  listener.run();
-                                if (Updates.home.get() == this
-                                    && prefs.contains("key")
-                                    && !Tunnel.running) toggle();
-                              });
-                        }
-                      })
-                  .start();
-            });
   }
 }

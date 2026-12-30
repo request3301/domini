@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -25,14 +26,28 @@ import (
 	"golang.zx2c4.com/wireguard/tun/netstack"
 )
 
+//go:embed domain-suffixes.txt
+var domainList string
+
+func domainSuffixes() []string {
+	var domains []string
+	for _, line := range strings.Split(domainList, "\n") {
+		name := strings.TrimSpace(line)
+		if name != "" && !strings.HasPrefix(name, "#") {
+			domains = append(domains, name)
+		}
+	}
+	return domains
+}
+
 type config struct {
 	Private, Public, Server string
-	Domains                 []string
 }
 type router struct {
 	offset int
 	rules  map[string]bool
-	vpn    *netstack.Net
+
+	vpn *netstack.Net
 	sync.Mutex
 	names map[string]string
 	hosts map[string]string
@@ -229,7 +244,7 @@ func main() {
 	check(err)
 	check(dev.IpcSet(fmt.Sprintf("private_key=%x\npublic_key=%x\nendpoint=%s:51820\nallowed_ip=0.0.0.0/0\n", key(cfg.Private), key(cfg.Public), server)))
 	check(dev.Up())
-	r := newRouter(cfg.Domains, vpn)
+	r := newRouter(domainSuffixes(), vpn)
 	_, err = core.CreateStack(&core.Config{LinkEndpoint: link, TransportHandler: r})
 	check(err)
 	fmt.Println("started")

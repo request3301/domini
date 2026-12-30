@@ -20,11 +20,25 @@ public class Updates extends JobService {
   private static final Handler main = new Handler(Looper.getMainLooper());
   static java.lang.ref.WeakReference<Home> home = new java.lang.ref.WeakReference<>(null);
   private static boolean busy;
+  static boolean checking;
   private Future<?> download;
+
+  static boolean enabled(Context c) {
+    return Nord.prefs(c).getBoolean("autoUpdates", true);
+  }
+
+  static void setEnabled(Context c, boolean value) {
+    Nord.prefs(c).edit().putBoolean("autoUpdates", value).apply();
+    schedule(c);
+  }
 
   static void schedule(Context c) {
     if (!"io.domini".equals(c.getPackageName())) return;
     JobScheduler jobs = c.getSystemService(JobScheduler.class);
+    if (!enabled(c)) {
+      jobs.cancel(JOB);
+      return;
+    }
     if (jobs.getPendingJob(JOB) == null)
       jobs.schedule(
           new JobInfo.Builder(JOB, new ComponentName(c, Updates.class))
@@ -83,16 +97,27 @@ public class Updates extends JobService {
     }
   }
 
-  void checkRelease() throws Exception {
+  static boolean newer(String tag, String installed) throws IOException {
+    if (!tag.matches("v[0-9]+[.][0-9]+[.][0-9]+")) throw new IOException();
+    String[] next = tag.substring(1).split("[.]");
+    String[] current = installed.split("[.]");
+    for (int i = 0; i < 3; i++) {
+      int comparison = Integer.compare(Integer.parseInt(next[i]), Integer.parseInt(current[i]));
+      if (comparison != 0) return comparison > 0;
+    }
+    return false;
+  }
+
+  private static void checkRelease(Context c) throws Exception {
     ByteArrayOutputStream body = new ByteArrayOutputStream();
     fetch("https://api.github.com/repos/" + REPO + "/releases/latest", body, 512 * 1024);
     String tag = new JSONObject(body.toString("UTF-8")).getString("tag_name");
-    if (!tag.matches("v[0-9]+[.][0-9]+[.][0-9]+") || tag.equals("v" + current(this).versionName)) {
-      if (!available(this)) file(this).delete();
+    if (!newer(tag, current(c).versionName)) {
+      if (!available(c)) file(c).delete();
       return;
     }
-    if (available(this) && tag.equals(Nord.prefs(this).getString("tag", ""))) return;
-    File temp = File.createTempFile("download", ".apk", getCacheDir());
+    if (available(c) && tag.equals(Nord.prefs(c).getString("tag", ""))) return;
+    File temp = File.createTempFile("download", ".apk", c.getCacheDir());
     try {
       try (OutputStream out = new FileOutputStream(temp)) {
         fetch(
@@ -100,27 +125,54 @@ public class Updates extends JobService {
             out,
             32 * 1024 * 1024);
       }
-      long version = verify(this, temp);
-      if (!temp.renameTo(file(this))) throw new IOException();
-      Nord.prefs(this).edit().putLong("update", version).putString("tag", tag).apply();
+      long version = verify(c, temp);
+      if (!temp.renameTo(file(c))) throw new IOException();
+      Nord.prefs(c).edit().putLong("update", version).putString("tag", tag).apply();
     } finally {
       temp.delete();
     }
   }
 
+  static void checkNow(Home activity) {
+    if (checking) return;
+    checking = true;
+    activity.render();
+    Context c = activity.getApplicationContext();
+    worker.execute(
+        () -> {
+          String message;
+          try {
+            checkRelease(c);
+            message = available(c) ? "Update ready" : "You’re up to date";
+          } catch (Exception e) {
+            message = "Couldn’t check for updates. Try again later.";
+          }
+          String result = message;
+          main.post(
+              () -> {
+                checking = false;
+                Home current = home.get();
+                if (current == null) return;
+                current.render();
+                current.toast(result);
+              });
+        });
+  }
+
   public boolean onStartJob(JobParameters args) {
+    if (!enabled(this)) return false;
     download =
         worker.submit(
             () -> {
               try {
-                checkRelease();
+                checkRelease(this);
               } catch (Exception ignored) {
               }
               if (!Thread.currentThread().isInterrupted())
                 main.post(
                     () -> {
                       if (home.get() != null) home.get().render();
-                      if (!installIfReady(this, () -> jobFinished(args, false)))
+                      if (!enabled(this) || !installIfReady(this, () -> jobFinished(args, false)))
                         jobFinished(args, false);
                     });
             });
@@ -133,11 +185,12 @@ public class Updates extends JobService {
   }
 
   static void afterDisconnect(Context c) {
-    if (!Nord.prefs(c).getBoolean("confirm", false)) installIfReady(c, () -> {});
+    if (enabled(c) && !Nord.prefs(c).getBoolean("confirm", false)) installIfReady(c, () -> {});
   }
 
   static void offer(Home activity) {
-    if (!Tunnel.running
+    if (enabled(activity)
+        && !Tunnel.running
         && available(activity)
         && activity.getPackageManager().canRequestPackageInstalls()
         && !Nord.prefs(activity).getBoolean("confirm", false)) installIfReady(activity, () -> {});
