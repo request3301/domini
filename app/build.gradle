@@ -1,0 +1,34 @@
+plugins { id 'com.android.application' version '8.9.2' }
+
+android {
+    namespace 'io.domini'
+    compileSdk 35
+    defaultConfig {
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.debug' }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    packaging.jniLibs.useLegacyPackaging = true
+}
+
+tasks.register('buildRouter', Exec) {
+    workingDir '../router'
+    environment 'GOOS','android'
+    environment 'GOARCH','arm64'
+    environment 'CGO_ENABLED','0'
+    def binary = file('src/main/jniLibs/arm64-v8a/libdomini.so')
+    inputs.dir workingDir
+    outputs.file binary
+    doFirst { binary.parentFile.mkdirs() }
+    commandLine 'go','build','-trimpath','-ldflags=-s -w','-o',binary,'.'
+}
+preBuild.dependsOn buildRouter

@@ -1,0 +1,48 @@
+# Domini for Android
+
+Route selected domains through NordVPN. Everything else connects directly. Toggle routing from the app or the Android Quick Settings panel.
+
+[Download the signed APK](https://github.com/request3301/domini/releases/latest/download/domini-arm64.apk) · [Releases](https://github.com/request3301/domini/releases)
+
+Requires Android 10 or later, a 64-bit ARM device, and a NordVPN subscription. This is an independent, experimental client.
+
+## Get started
+
+1. Install the APK and add a domain such as `example.org`. The rule includes all subdomains.
+2. Keep **Automatic** or choose a server country.
+3. Tap **Link** and open **Nord Account**. Under NordVPN → Advanced settings, generate a temporary access token. Copy it, return to Domini and tap **Paste and connect**.
+4. Approve the Android VPN prompt. Starting Domini replaces any other VPN in the same Android profile.
+5. On Android 13 or later, tap **Quick tile** to add the switch. On older versions, edit Quick Settings manually.
+
+Disconnect before editing rules or changing countries. Unlink removes the saved credential from this device. Manage tokens separately in Nord Account.
+
+## What goes through the tunnel
+
+Domini assigns local placeholder addresses to listed names. It routes TCP and UDP connections to those addresses over WireGuard. Other destination addresses bypass the router. System DNS requests are handled by Domini and upstream lookups go to NordVPN through the tunnel, including lookups for unlisted sites.
+
+**This is selective routing with no kill switch.** Apps using private resolvers, cached IPs or existing connections can bypass domain rules. For predictable results, disable custom encrypted DNS in Android and the browser, then reopen the app you want to route. Add any additional domains used by the site. IPv6-only destinations are unsupported through the tunnel. If the VPN stops, ordinary network routing resumes.
+
+## Credentials and updates
+
+The app sends the access token directly to NordVPN and retains only the NordLynx private key, encrypted with an Android Keystore key. It uses an unofficial credentials endpoint that may change. The token can remain on the system clipboard until cleared. There is no Domini server or analytics service.
+
+Android schedules a daily check for GitHub releases. Domini checks the package name, signing certificate and version before installing an update. Installation waits until routing is off. When required, tap **Install update** and grant Android permission to install apps from Domini. Some devices also require confirmation for each update.
+
+Release signing certificate SHA-256
+
+```
+24c513e78a4de646c72ce21a72d0236b8c99fd44651288506822d2105aea0732
+```
+
+## Build
+
+Use JDK 17, Android SDK 35 with Build Tools 35.0.0, and Go 1.26.10. Set `ANDROID_HOME` to the SDK directory.
+
+```sh
+(cd router && go test ./... && go vet ./...)
+./gradlew assembleDebug lintRelease
+```
+
+Debug builds have a separate package name and do not schedule release updates. For a signed build, run `./gradlew assembleRelease` followed by `./sign-release.sh`. The script reads `release.p12` and `password` from `DOMINI_KEYS` (default `~/.config/domini`). Forks should change the release repository in `Updates.java` and use their own signing key.
+
+[Third-party notices](app/src/main/assets/NOTICE.txt)
