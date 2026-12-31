@@ -61,7 +61,10 @@ final class Nord {
     String key =
         new JSONObject(request("users/services/credentials", token))
             .getString("nordlynx_private_key");
-    byte[] data = decode(key);
+    saveKey(c, decode(key));
+  }
+
+  static void saveKey(Context c, byte[] data) throws Exception {
     if (data.length != 32) throw new IOException();
     Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
     aes.init(Cipher.ENCRYPT_MODE, secret());
@@ -74,12 +77,17 @@ final class Nord {
         .commit()) throw new IOException();
   }
 
-  static JSONObject session(Context c) throws Exception {
+  static byte[] readKey(Context c) throws Exception {
     SharedPreferences p = prefs(c);
     Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
     aes.init(
         Cipher.DECRYPT_MODE, secret(), new GCMParameterSpec(128, decode(p.getString("iv", ""))));
-    String key = encode(aes.doFinal(decode(p.getString("key", ""))));
+    return aes.doFinal(decode(p.getString("key", "")));
+  }
+
+  static JSONObject session(Context c) throws Exception {
+    SharedPreferences p = prefs(c);
+    String key = encode(readKey(c));
     int country = p.getInt("country", 0);
     String filter = country > 0 ? "&filters%5Bcountry_id%5D=" + country : "";
     JSONObject s =

@@ -19,6 +19,12 @@ Requires Android 10 or later, a 64-bit ARM device, and a NordVPN subscription. T
 
 Tapping **Provider** lets you unlink NordVPN and remove the saved key from this device. Manage tokens separately in Nord Account.
 
+## Transfer a connection
+
+On the linked device, tap **Show QR code** and confirm your screen lock if prompted. On the new device, choose **Scan QR code** during setup, allow camera access, and tap **Import and connect**. Scanning happens on-device.
+
+The code contains the NordLynx private key. Anyone who copies it can use that credential. The view closes after one minute, but the key does not expire with the view. Keep the code private.
+
 ## What goes through the tunnel
 
 The [built-in list](router/domain-suffixes.txt) covers ChatGPT and other OpenAI services. Each entry matches the domain itself and all its subdomains.

@@ -22,6 +22,7 @@ public class Home extends Activity {
       panel = 0xff1a1d1f,
       line = 0xff303336;
   final Runnable refresh = this::render;
+  private final QrTransfer qr = new QrTransfer(this);
   private ScrollView scroll;
   private LinearLayout body;
   private SharedPreferences prefs;
@@ -150,6 +151,7 @@ public class Home extends Activity {
   }
 
   protected void onPause() {
+    qr.close();
     if (Updates.home.get() == this) Updates.home.clear();
     Tunnel.listeners.remove(refresh);
     super.onPause();
@@ -230,6 +232,9 @@ public class Home extends Activity {
           prefs.edit().putBoolean("guide", true).apply();
           render();
         });
+    space(12);
+    button(linking ? "Importing…" : "Scan QR code", false, qr::requestScan).setEnabled(!linking);
+    item.setEnabled(!linking);
     flex();
     space(12);
   }
@@ -347,6 +352,15 @@ public class Home extends Activity {
     }
     getSystemService(InputMethodManager.class).hideSoftInputFromWindow(token.getWindowToken(), 0);
     token.setText("");
+    finishLink(value, null);
+  }
+
+  void importKey(byte[] key) {
+    if (linked() || linking) return;
+    finishLink(null, key);
+  }
+
+  private void finishLink(String value, byte[] key) {
     linkError = null;
     linking = true;
     render();
@@ -355,13 +369,18 @@ public class Home extends Activity {
             () -> {
               String error = null;
               try {
-                Nord.link(app, value);
+                if (key == null) Nord.link(app, value);
+                else Nord.saveKey(app, key);
               } catch (java.io.FileNotFoundException e) {
                 error = "Check your token or generate a new one in Nord Account.";
               } catch (Exception e) {
                 error =
                     "Couldn’t link NordVPN. Check your internet connection and token, then try"
                         + " again.";
+              }
+              if (key != null) {
+                Arrays.fill(key, (byte) 0);
+                if (error != null) error = "Couldn’t save the VPN key. Try scanning again.";
               }
               String result = error;
               runOnUiThread(
@@ -371,6 +390,7 @@ public class Home extends Activity {
                     Home current = Updates.home.get();
                     if (current == null) return;
                     current.render();
+                    if (key != null && result != null) current.toast(result);
                     if (result == null && !Tunnel.running) {
                       current.prefs.edit().remove("connectAfterLink").apply();
                       current.toggle();
@@ -454,6 +474,8 @@ public class Home extends Activity {
   }
 
   void preferences() {
+    setting(0, "Show QR code", null, qr::requestExport);
+    divide();
     setting(0, "Quick Settings tile", null, this::addTile);
     divide();
     LinearLayout item = setting(0, "Automatic updates", null, null);
@@ -564,9 +586,19 @@ public class Home extends Activity {
 
   protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
+    if (request == QrTransfer.UNLOCK && result == RESULT_OK && linked()) qr.display();
     if (request == 1 && result == RESULT_OK && !Tunnel.running && Tunnel.configured(this))
       Tunnel.toggle(this);
     else if (request == 1) toast("Approve Android’s VPN request to connect.");
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+    super.onRequestPermissionsResult(request, permissions, results);
+    if (request != QrTransfer.CAMERA || linked()) return;
+    if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+      qr.scan();
+    else toast("Allow camera access to scan, or choose NordVPN to use a token.");
   }
 
   void chooseCountry() {
